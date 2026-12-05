@@ -1,0 +1,13 @@
+COMPUTER NETWORKS: LAYERED MODELS
+
+1. The OSI Model
+The OSI model splits network communication into seven layers: physical, data link, network, transport, session, presentation and application. Each layer offers services to the layer above it and uses the services of the layer below it.
+
+2. The TCP/IP Model
+The TCP/IP model has four layers: link, internet, transport and application. The internet layer uses IP addresses to route packets between networks. The transport layer provides end-to-end delivery using TCP or UDP.
+
+3. TCP versus UDP
+TCP is connection-oriented. It establishes a connection with a three-way handshake and guarantees ordered, reliable delivery by using acknowledgements and retransmission. UDP is connectionless and does not guarantee delivery or order, which makes it faster and suitable for streaming and DNS queries.
+
+4. DNS
+The Domain Name System translates human-readable domain names into IP addresses. A recursive resolver queries root servers, top-level domain servers and authoritative name servers until it finds the address.

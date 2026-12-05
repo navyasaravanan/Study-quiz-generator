@@ -1,0 +1,299 @@
+{
+  "name": "Quiz: store approved output + email + verify receipt",
+  "nodes": [
+    {
+      "name": "Approved (webhook)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "quiz-approved-hook",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "quiz-approved",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Quiz webhook secret"
+        }
+      }
+    },
+    {
+      "name": "Store approved output",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8000/records",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({kind: 'approved_output', run_id: $('Approved (webhook)').item.json.body.run_id, payload: {}}) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Quiz API key"
+        }
+      }
+    },
+    {
+      "name": "Send email (REAL, test inbox)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "fromEmail": "={{ $('Approved (webhook)').item.json.body.to }}",
+        "toEmail": "={{ $('Approved (webhook)').item.json.body.to }}",
+        "subject": "={{ $('Approved (webhook)').item.json.body.subject }}",
+        "emailFormat": "both",
+        "text": "={{ $('Approved (webhook)').item.json.body.text }}",
+        "html": "={{ $('Approved (webhook)').item.json.body.html }}",
+        "options": {}
+      },
+      "credentials": {
+        "smtp": {
+          "id": "",
+          "name": "Test inbox SMTP"
+        }
+      }
+    },
+    {
+      "name": "Report send status (n8n's claim)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=http://localhost:8000/runs/{{ $('Approved (webhook)').item.json.body.run_id }}/email-status",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({node_status: 'send node completed', accepted: $json.accepted || null, messageId: $json.messageId || null}) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Quiz API key"
+        }
+      }
+    },
+    {
+      "name": "Wait 20s for delivery",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 20,
+        "unit": "seconds"
+      }
+    },
+    {
+      "name": "Verify receipt in inbox (IMAP)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=http://localhost:8000/runs/{{ $('Approved (webhook)').item.json.body.run_id }}/verify-receipt",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 300000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ '{}' }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Quiz API key"
+        }
+      }
+    },
+    {
+      "name": "Received and hash matches?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ String($json.verified) }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "name": "FAIL: not received",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1680,
+        120
+      ],
+      "parameters": {
+        "errorMessage": "={{ 'Email NOT verified in test inbox: ' + JSON.stringify($json) }}"
+      }
+    },
+    {
+      "name": "Record verified delivery",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        -60
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:8000/records",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({kind: 'delivery_verified', run_id: $('Approved (webhook)').item.json.body.run_id, payload: $json}) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Quiz API key"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Approved (webhook)": {
+      "main": [
+        [
+          {
+            "node": "Store approved output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store approved output": {
+      "main": [
+        [
+          {
+            "node": "Send email (REAL, test inbox)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send email (REAL, test inbox)": {
+      "main": [
+        [
+          {
+            "node": "Report send status (n8n's claim)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report send status (n8n's claim)": {
+      "main": [
+        [
+          {
+            "node": "Wait 20s for delivery",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 20s for delivery": {
+      "main": [
+        [
+          {
+            "node": "Verify receipt in inbox (IMAP)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify receipt in inbox (IMAP)": {
+      "main": [
+        [
+          {
+            "node": "Received and hash matches?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Received and hash matches?": {
+      "main": [
+        [
+          {
+            "node": "Record verified delivery",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "FAIL: not received",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
